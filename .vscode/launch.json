@@ -1,0 +1,12 @@
+{
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "type": "java",
+            "name": "Run Checkers",
+            "request": "launch",
+            "mainClass": "ija.projekt.Main",
+            "cwd": "${workspaceFolder}"
+        }
+    ]
+}
