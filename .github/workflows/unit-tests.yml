@@ -1,0 +1,70 @@
+# CI for the checkers tests (SWENG 881 bonus)
+# runs our junit tests every time someone pushes or opens a pull request
+
+name: Run Checkers Tests
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch: # lets us run it manually from the actions tab
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout the code
+        uses: actions/checkout@v4
+
+      # any java should work but we picked 17
+      - name: Install Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      # the jars are in .gitignore so we download junit here instead of pushing them
+      - name: Get JUnit jars
+        run: |
+          mkdir ci-lib
+          curl -sSfL -o ci-lib/junit-4.13.2.jar https://repo1.maven.org/maven2/junit/junit/4.13.2/junit-4.13.2.jar
+          curl -sSfL -o ci-lib/hamcrest-core-1.3.jar https://repo1.maven.org/maven2/org/hamcrest/hamcrest-core/1.3/hamcrest-core-1.3.jar
+          ls ci-lib
+
+      # compiles the game code and our test files together
+      # dom4j is already in src/lib, the game needs it for saving/loading
+      - name: Compile
+        run: |
+          mkdir build
+          find src -name "*.java" > sources.txt
+          echo "number of java files:"
+          wc -l < sources.txt
+          javac -encoding UTF-8 -nowarn -d build -cp "src/lib/dom4j-1.6.1.jar:ci-lib/junit-4.13.2.jar:ci-lib/hamcrest-core-1.3.jar" @sources.txt
+
+      # runs both test classes from the report
+      # headless because there is no screen on the github server
+      # the output goes into a txt file so we can upload it at the end
+      - name: Run tests
+        run: |
+          java -Djava.awt.headless=true -cp "build:src/lib/dom4j-1.6.1.jar:ci-lib/junit-4.13.2.jar:ci-lib/hamcrest-core-1.3.jar" org.junit.runner.JUnitCore ija.projekt.test.InputDomainTests ija.projekt.test.GraphBasedTests > test-results.txt 2>&1 || FAILED=1
+          cat test-results.txt
+
+          # puts the results on the summary page of the run
+          echo "## JUnit results" >> $GITHUB_STEP_SUMMARY
+          echo '```' >> $GITHUB_STEP_SUMMARY
+          tail -n 25 test-results.txt >> $GITHUB_STEP_SUMMARY
+          echo '```' >> $GITHUB_STEP_SUMMARY
+
+          # fail the job if any test failed
+          if [ "$FAILED" = "1" ]; then
+            echo "some tests failed"
+            exit 1
+          fi
+
+      # saves the test output so you can download it even if the tests failed
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results
+          path: test-results.txt
